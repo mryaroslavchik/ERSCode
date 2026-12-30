@@ -1,32 +1,32 @@
-"""Таблицы дополнительных команд и их разбор."""
+"""Tables of extra commands and their parsing."""
 import re
 
 from .errors import hint
 from .lexer import COLORS, split
 
 
-# Переименовать команду: меняй только значение СПРАВА.
+# To rename a command, change only the value on the RIGHT.
 NAMES = {
-    # числа
+    # numbers
     "add": "add", "sub": "sub", "mul": "mul", "div": "div", "mod": "mod",
     "inc": "inc", "dec": "dec", "neg": "neg", "abs": "abs", "sqr": "square",
     "root": "root", "pow": "power", "min": "min", "max": "max",
     "clamp": "clamp", "dice": "dice", "swap": "swap",
-    # текст
+    # text
     "len": "length", "join": "join", "upper": "upper", "lower": "lower",
     "tonum": "tonum", "totext": "totext", "has": "contains", "charat": "charat",
-    # массивы
+    # arrays
     "fill": "fill", "sum": "sum", "amin": "lowest", "amax": "highest",
     "sort": "sort", "reverse": "reverse", "shuffle": "shuffle",
     "find": "find", "size": "size", "copy": "copy",
-    # консоль
+    # console
     "write": "write", "newline": "newline", "goto": "goto", "title": "title",
     "bgcolor": "bgcolor", "cursor": "cursor", "beep": "beep",
     "message": "message", "pause": "pause", "exit": "exit",
-    # файлы и время
+    # files and time
     "save": "save", "append": "append", "load": "load", "delete": "delete",
     "exists": "exists", "time": "time", "hour": "hour", "minute": "minute",
-    # циклы
+    # loops
     "repeat": "repeat", "forever": "forever", "down": "down",
 }
 _BY_NAME = {name: key for key, name in NAMES.items()}
@@ -38,12 +38,12 @@ COMMANDS.append("key")
 COMMANDS.extend(NAMES.values())
 
 
-# Виды аргументов:
-#   N  число (выражение)        S  строка (переменная или "текст")
-#   O  куда записать число      T  куда записать строку
-#   V  число, которое меняем    U  строка, которую меняем
-#   A  имя массива
-# В C-шаблоне {0}, {1}... это аргументы, {line} это номер строки.
+# Argument kinds:
+#   N  number (expression)      S  string (variable or "text")
+#   O  number destination       T  string destination
+#   V  number being modified    U  string being modified
+#   A  array name
+# In a C template {0}, {1}... are arguments, {line} is the line number.
 SIMPLE = {
     "add":     ("VN",   "{0} += {1};"),
     "sub":     ("VN",   "{0} -= {1};"),
@@ -87,7 +87,7 @@ SIMPLE = {
 }
 
 
-# команды для массивов: (вид аргументов, C-шаблон); {n0} это размер массива
+# array commands: (argument kinds, C template); {n0} is the array size
 ARRAYS = {
     "fill":    ("AN",  "for (int i = 0; i < {n0}; i++) {0}[i] = {1};"),
     "sum":     ("OA",  "{{ long long s = 0; for (int i = 0; i < {n1}; i++) s += {1}[i]; {0} = s; }}"),
@@ -106,23 +106,23 @@ ARRAYS = {
 def _number(self, text):
     code, kind = self.expression(text)
     if kind != "int":
-        self.error(f"здесь нужно число: {text}")
+        self.error(f"a number is required here: {text}")
     return code
 
 
 def _argument(self, kind, text):
-    """Возвращает (C-код, размер массива или None)."""
+    """Returns (C code, array size or None)."""
     if kind == "N":
         return _number(self, text), None
     if kind == "S":
         code, got = self.expression(text)
         if got != "str":
-            self.error(f"здесь нужен текст: {text}")
+            self.error(f"text is required here: {text}")
         return code, None
     known = text in self.globals or text in (self.locals or {})
     if kind == "A":
         if self.lookup(text)[0] != "array":
-            self.error(f"'{text}' не массив")
+            self.error(f"'{text}' is not an array")
         size = (self.arrays.get((self.func, text)) or self.arrays[(None, text)])[1]
         return f"v_{text}", size
     want = "str" if kind in "TU" else "int"
@@ -130,29 +130,29 @@ def _argument(self, kind, text):
     if element and want == "int":
         return _number(self, text), None
     if not re.fullmatch(r"[A-Za-z_]\w*", text, re.ASCII):
-        self.error(f"здесь нужна переменная, а не '{text}'")
-    if not known and kind in "OT":      # переменная для результата создаётся сама
+        self.error(f"a variable is required here, not '{text}'")
+    if not known and kind in "OT":      # the result variable is created automatically
         self.declare(text, want)
     got, const = self.lookup(text)
     if const:
-        self.error("нельзя менять константу")
+        self.error("a constant cannot be changed")
     if got != want:
-        self.error(f"'{text}' должна быть {'строкой' if want == 'str' else 'числом'}")
+        self.error(f"'{text}' must be {'a string' if want == 'str' else 'a number'}")
     return f"v_{text}", None
 
 
 def _arguments(self, key, kinds, rest):
     parts, commas = split(rest)
-    # min a 3, 7  -> переменную для результата можно отделить пробелом
+    # min a 3, 7  -> the result variable may be separated by a space
     if commas and len(parts) == len(kinds) - 1 and kinds[0] in "OTVUA":
         head = parts[0].split(None, 1)
         if len(head) == 2:
             parts = head + parts[1:]
-    # add x a + 1  -> всё после первого слова это второй аргумент
+    # add x a + 1  -> everything after the first word is the second argument
     if not commas and len(kinds) == 2 and len(parts) > 2:
         parts = [parts[0], rest[len(parts[0]):].strip()]
     if len(parts) != len(kinds):
-        self.error(f"команде '{NAMES[key]}' нужно значений: {len(kinds)}, а дано: {len(parts)}")
+        self.error(f"command '{NAMES[key]}' needs this many values: {len(kinds)}, but got: {len(parts)}")
     return [_argument(self, k, p) for k, p in zip(kinds, parts)]
 
 
@@ -163,12 +163,12 @@ def _command(self, key, rest, indent):
         return self.loop(f"for (int r{n} = 0, e{n} = ({count}); r{n} < e{n}; r{n}++) {{", indent)
     if key == "forever":
         if rest:
-            self.error(f"после {NAMES[key]} ничего не пишется")
+            self.error(f"nothing goes after {NAMES[key]}")
         return self.loop("for (;;) {", indent)
     if key == "down":                    # down i 10 1
         parts, _ = split(rest)
         if len(parts) != 3:
-            self.error(f"нужно: {NAMES[key]} i 10 1")
+            self.error(f"expected: {NAMES[key]} i 10 1")
         start, end = _number(self, parts[1]), _number(self, parts[2])
         v, _ = _argument(self, "O", parts[0])
         return self.loop(f"for ({v} = {start}; {v} >= {end}; {v}--) {{", indent)
@@ -178,12 +178,12 @@ def _command(self, key, rest, indent):
         out = []
         if key != "write":
             if len(parts) < 2:
-                self.error(f'нужно: {NAMES[key]} "file.txt", значение')
+                self.error(f'expected: {NAMES[key]} "file.txt", value')
             name = _argument(self, "S", parts.pop(0))[0]
             mode = "w" if key == "save" else "a"
             out = [f'{{ FILE *f = fopen({name}, "{mode}");', "if (f) {"]
         if not rest:
-            self.error(f"команде '{NAMES[key]}' нужно значение")
+            self.error(f"command '{NAMES[key]}' needs a value")
         for i, part in enumerate(parts):
             code, kind = self.expression(part)
             fmt, value = ("%s", code) if kind == "str" else ("%lld", f"(long long)({code})")
@@ -198,7 +198,7 @@ def _command(self, key, rest, indent):
     if key == "bgcolor":
         name = rest.strip('"')
         if name not in COLORS:
-            self.error(f"нет такого цвета{hint(name, COLORS)}")
+            self.error(f"no such color{hint(name, COLORS)}")
         return [f"ers_bgcolor({COLORS[name]});"]
 
     if key in SIMPLE:

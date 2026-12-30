@@ -1,5 +1,5 @@
-"""Режим ядра ERSCode:  py ersk.py kernel.ers  ->  os.img (грузится в QEMU).
-Лежит рядом с ersc.py. Нужны nasm, gcc, ld, objcopy."""
+"""ERSCode kernel mode:  py ersk.py kernel.ers  ->  os.img (boots in QEMU).
+Lives next to ersc.py. Requires nasm, gcc, ld, objcopy."""
 import os
 import re
 import subprocess
@@ -19,11 +19,11 @@ org 0x7C00
     mov sp, 0x7C00
     mov [drive], dl
     mov si, packet
-    mov ah, 0x42            ; читаем ядро с диска
+    mov ah, 0x42            ; read the kernel from disk
     mov dl, [drive]
     int 0x13
     jc fail
-    mov ax, 0x0003          ; текстовый режим 80x25
+    mov ax, 0x0003          ; 80x25 text mode
     int 0x10
     cli
     in al, 0x92             ; A20
@@ -81,7 +81,7 @@ static inline void outb(unsigned short p, unsigned char v) {
     __asm__ volatile("outb %0, %1" :: "a"(v), "Nd"(p));
 }
 
-/* ---- экран ---- */
+/* ---- screen ---- */
 static volatile unsigned short *const vga = (unsigned short *) 0xB8000;
 static int cur = 0, attr = 7;
 static void move_cursor(void) {
@@ -126,7 +126,7 @@ static int printf(const char *f, ...) {
     va_end(a); return 0;
 }
 
-/* ---- строки и память ---- */
+/* ---- strings and memory ---- */
 void *memset(void *d, int c, size_t n) { char *p = d; while (n--) *p++ = c; return d; }
 void *memcpy(void *d, const void *s, size_t n) { char *p = d; const char *q = s; while (n--) *p++ = *q++; return d; }
 static int strcmp(const char *a, const char *b) {
@@ -139,7 +139,7 @@ static void ers_copy(char *to, const char *from) {
     to[i] = 0;
 }
 
-/* ---- клавиатура (опрос) ---- */
+/* ---- keyboard (polling) ---- */
 static int shift = 0;
 static int read_key(void) {
     static const char low[] = "\0\x1b" "1234567890-=\b\tqwertyuiop[]\n\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ";
@@ -147,11 +147,11 @@ static int read_key(void) {
     unsigned char st = inb(0x64);
     if (!(st & 1)) return 0;
     unsigned char sc = inb(0x60);
-    if (st & 0x20) return 0;                          /* это мышь */
+    if (st & 0x20) return 0;                          /* this is the mouse */
     if (sc == 0x2A || sc == 0x36) { shift = 1; return 0; }
     if (sc == 0xAA || sc == 0xB6) { shift = 0; return 0; }
     if (sc & 0x80) return 0;
-    if (sc == 0x48) return 256;                       /* стрелки */
+    if (sc == 0x48) return 256;                       /* arrows */
     if (sc == 0x50) return 257;
     if (sc == 0x4B) return 258;
     if (sc == 0x4D) return 259;
@@ -187,7 +187,7 @@ static void ers_ask_int(int *to) {
     *to = v * sign;
 }
 
-/* ---- время и случайные числа ---- */
+/* ---- time and random numbers ---- */
 static unsigned pit(void) {
     outb(0x43, 0);
     unsigned lo = inb(0x40);
@@ -225,28 +225,28 @@ class KernelCompiler(ersc.Compiler):
     def statement(self):
         self.num, _, text = self.lines[self.pos]
         if not text.isascii():
-            self.error("в ядре пока только латиница (в VGA нет кириллицы)")
+            self.error("only ASCII is supported in the kernel for now (VGA has no Cyrillic)")
         if text.startswith("import "):
-            self.error("в ядре import не работает")
+            self.error("import does not work in the kernel")
         if m := re.fullmatch(r"key\s*\(\s*([A-Za-z_]\w*)\s*\)", text):
             self.pos += 1
             if m[1] not in self.globals and m[1] not in (self.locals or {}):
                 self.declare(m[1], "str")
             if self.lookup(m[1]) != ("str", False):
-                self.error("key кладёт клавишу только в строковую переменную")
+                self.error("key can only store into a string variable")
             return [f"ers_key(v_{m[1]});"]
         if m := re.fullmatch(r"port\s+out\s+(\S+)[\s,]+(\S+)", text):
             self.pos += 1
             port, pk = self.expression(m[1])
             value, vk = self.expression(m[2])
             if pk != "int" or vk != "int":
-                self.error("port out работает только с числами")
+                self.error("port out works only with numbers")
             return [f"outb({port}, {value});"]
         if m := re.fullmatch(r"inf\s+([A-Za-z_]\w*)\s+port\s+in\s+(\S+)", text):
             self.pos += 1
             port, pk = self.expression(m[2])
             if pk != "int":
-                self.error("port in ждёт номер порта")
+                self.error("port in expects a port number")
             self.declare(m[1], "int")
             return [f"v_{m[1]} = inb({port});"]
         return super().statement()
@@ -262,19 +262,19 @@ class KernelCompiler(ersc.Compiler):
 def run(*command):
     try:
         if subprocess.run(command).returncode != 0:
-            sys.exit(f"Ошибка на шаге: {command[0]}")
+            sys.exit(f"Failed at step: {command[0]}")
     except FileNotFoundError:
-        sys.exit(f"Не найдена программа: {command[0]}")
+        sys.exit(f"Program not found: {command[0]}")
 
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("Использование: py ersk.py kernel.ers")
+        sys.exit("Usage: py ersk.py kernel.ers")
     src = Path(sys.argv[1]).resolve()
     try:
         code = KernelCompiler(src.read_text(encoding="utf-8-sig")).compile()
     except ersc.ErsError as e:
-        sys.exit(f"Ошибка. {e}")
+        sys.exit(f"Error. {e}")
 
     out = src.parent / "build"
     out.mkdir(exist_ok=True)
@@ -292,12 +292,12 @@ def main():
     kernel = Path("kernel.bin").read_bytes()
     sectors = (len(kernel) + 511) // 512
     if sectors > 127:
-        sys.exit("Ядро больше 63 КБ, этот загрузчик столько не прочитает")
+        sys.exit("The kernel is over 63 KB, this bootloader cannot read that much")
     Path("boot.asm").write_text(BOOT.replace("SECTORS", str(sectors)))
     run("nasm", "-f", "bin", "boot.asm", "-o", "boot.bin")
     image = Path("boot.bin").read_bytes() + kernel
     (src.parent / "os.img").write_bytes(image.ljust(1474560, b"\0"))
-    print(f"Готово: os.img (ядро {len(kernel)} байт)")
+    print(f"Done: os.img (kernel {len(kernel)} bytes)")
 
 
 if __name__ == "__main__":

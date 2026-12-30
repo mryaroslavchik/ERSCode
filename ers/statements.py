@@ -1,4 +1,4 @@
-"""Блоки и команды основного синтаксиса."""
+"""Blocks and statements of the core syntax."""
 import re
 
 from .commands import COMMANDS, _BY_NAME, _command
@@ -7,16 +7,16 @@ from .lexer import COLORS, TYPES, split, unwrap
 
 
 class Statements:
-    # ---------- блоки и команды ----------
+    # ---------- blocks and statements ----------
     def block(self, parent_indent):
         if self.pos >= len(self.lines) or self.lines[self.pos][1] <= parent_indent:
-            self.error("после этой строки нужен блок с отступом")
+            self.error("an indented block is required after this line")
         indent = self.lines[self.pos][1]
         out = []
         while self.pos < len(self.lines) and self.lines[self.pos][1] > parent_indent:
             self.num, current, _ = self.lines[self.pos]
             if current != indent:
-                self.error("неровный отступ")
+                self.error("inconsistent indentation")
             out += self.statement()
         return ["    " + line for line in out]
 
@@ -32,10 +32,10 @@ class Statements:
         return None
 
     def statement(self):
-        """Одна команда: дополнительные, потом key, потом основной синтаксис."""
+        """One statement: extra commands, then key, then the core syntax."""
         self.num, indent, text = self.lines[self.pos]
         m = re.fullmatch(r"([A-Za-z_]\w*)\s*(.*)", text)
-        # "min = 5" или "size[0] = 1" это обычное присваивание, а не команда
+        # "min = 5" or "size[0] = 1" is a plain assignment, not a command
         if m and m[1] in _BY_NAME and not m[2].startswith(("=", "[")):
             self.pos += 1
             return _command(self, _BY_NAME[m[1]], unwrap(m[2].strip()), indent)
@@ -44,13 +44,13 @@ class Statements:
         return self.base_statement()
 
     def key_statement(self, name):
-        """key (k): читает клавишу без Enter."""
+        """key (k): reads a key without Enter."""
         self.pos += 1
         if name not in self.globals and name not in (self.locals or {}):
             self.declare(name, "str")
         kind, const = self.lookup(name)
         if kind != "str" or const:
-            self.error("key кладёт клавишу только в строковую переменную")
+            self.error("key can only store into a string variable")
         return [f"ers_key(v_{name});"]
 
     def base_statement(self):
@@ -88,7 +88,7 @@ class Statements:
 
             parts = _cut(unwrap(m[1]), ",")
             if not parts or not any(p for p in parts):
-                self.error("проверь запятые и кавычки в say/print")
+                self.error("check the commas and quotes in say/print")
             out = []
             for i, part in enumerate(parts):
                 if i:
@@ -116,23 +116,23 @@ class Statements:
         if word == "wait":
             code, kind = self.expression(rest)
             if kind != "int":
-                self.error("wait ждёт число миллисекунд")
+                self.error("wait expects a number of milliseconds")
             return [f"ers_wait({code});"]
 
         if word == "array":
             m = re.fullmatch(r"(?:(int|byte|word|dword|addr)\s+)?([A-Za-z_]\w*)\s+(\w+)", rest)
             if not m:
-                self.error("нужно: array nums 10  или  array byte buf 16")
+                self.error("expected: array nums 10  or  array byte buf 16")
             size = m[3]
             if not size.isdigit():
                 size = self.const_values.get(size, "")
             if re.fullmatch(r"0[xX][0-9a-fA-F]+", size):
                 size = str(int(size, 16))
             if not size.isdigit() or int(size) < 1:
-                self.error("размер массива: число больше 0 или константа")
+                self.error("array size must be a number above 0 or a constant")
             scope = self.globals if self.locals is None else self.locals
             if m[2] in scope:
-                self.error(f"'{m[2]}' уже объявлена")
+                self.error(f"'{m[2]}' is already declared")
             self.declare(m[2], "array")
             self.arrays[(self.func, m[2])] = (TYPES[m[1] or "int"], int(size))
             return []
@@ -140,11 +140,11 @@ class Statements:
         if word == "poke":
             parts = [x.strip() for x in rest.split(",")] if "," in rest else rest.split()
             if len(parts) != 2:
-                self.error("нужно: poke адрес значение  (сложные части разделяй запятой)")
+                self.error("expected: poke address value  (separate complex parts with a comma)")
             addr, ak = self.expression(parts[0])
             value, vk = self.expression(parts[1])
             if ak != "int" or vk != "int":
-                self.error("poke работает только с числами")
+                self.error("poke works only with numbers")
             return [f"*(volatile unsigned char *)(size_t)({addr}) = (unsigned char)({value});"]
 
         if m := re.fullmatch(r'asm\s+("(?:\\.|[^"\\])*")', text):
@@ -153,7 +153,7 @@ class Statements:
         if word == "color":
             name = rest.strip('"')
             if name not in COLORS:
-                self.error(f"нет такого цвета{hint(name, COLORS)} Есть: {', '.join(COLORS)}")
+                self.error(f"no such color{hint(name, COLORS)} Available: {', '.join(COLORS)}")
             return [f"ers_color({COLORS[name]});"]
 
         if m := re.fullmatch(r'ask\s*(?:\(\s*("(?:\\.|[^"\\])*")\s*\)|("(?:\\.|[^"\\])*"))\s*(?:to\s+)?([A-Za-z_]\w*(?:\s*\[.+\])?)', text):
@@ -169,11 +169,11 @@ class Statements:
                 self.declare(name, "str")
             kind, const = self.lookup(name)
             if const:
-                self.error("нельзя менять константу")
+                self.error("a constant cannot be changed")
             if kind == "str":
                 return out + [f"ers_ask_str(v_{name});"]
             if kind == "array":
-                self.error(f"пиши ask ({name}[номер])")
+                self.error(f"write ask ({name}[index])")
             return out + [f"{{ int t; ers_ask_int(&t); v_{name} = t; }}"]
 
         if m := re.fullmatch(r'ask\s*(?:\(\s*([A-Za-z_]\w*(?:\s*\[.+\])?)\s*\)|([A-Za-z_]\w*(?:\s*\[.+\])?))\s*(?:\(\s*("(?:\\.|[^"\\])*")\s*\)|("(?:\\.|[^"\\])*"))', text):
@@ -189,11 +189,11 @@ class Statements:
                 self.declare(name, "str")
             kind, const = self.lookup(name)
             if const:
-                self.error("нельзя менять константу")
+                self.error("a constant cannot be changed")
             if kind == "str":
                 return out + [f"ers_ask_str(v_{name});"]
             if kind == "array":
-                self.error(f"пиши ask ({name}[номер])")
+                self.error(f"write ask ({name}[index])")
             return out + [f"{{ int t; ers_ask_int(&t); v_{name} = t; }}"]
 
         if (m := re.fullmatch(r"ask\s*\(\s*([A-Za-z_]\w*\s*\[.+\])\s*\)", text)) or (m := re.fullmatch(r"ask\s+([A-Za-z_]\w*\s*\[.+\])", text)):
@@ -207,11 +207,11 @@ class Statements:
                 self.declare(name, "str")
             kind, const = self.lookup(name)
             if const:
-                self.error("нельзя менять константу")
+                self.error("a constant cannot be changed")
             if kind == "str":
                 return [f"ers_ask_str(v_{name});"]
             if kind == "array":
-                self.error(f"пиши ask ({name}[номер])")
+                self.error(f"write ask ({name}[index])")
             return [f"{{ int t; ers_ask_int(&t); v_{name} = t; }}"]
 
         if word in ("inf", "constant"):
@@ -225,29 +225,29 @@ class Statements:
             if re.match(r"is\s+", value):
                 value = re.sub(r"^is\s+", "", value, count=1)
             if "address" in value.split() and ctype != "size_t":
-                self.error("адрес храни так: inf addr p address имя")
+                self.error("store an address like this: inf addr p address name")
             if ctype:
                 self.ctypes.setdefault((self.func, name), ctype)
             if not value:
-                self.error(f"нужно: {word} NAME value")
+                self.error(f"expected: {word} NAME value")
             if word == "inf":
                 scope = self.globals if self.locals is None else self.locals
                 if name in scope and (op_m := re.fullmatch(r"([+\-*/%])\s+(.+)", value)):
                     kind, const = scope[name]
                     if const:
-                        self.error(f"'{name}' уже объявлена, константу менять нельзя")
+                        self.error(f"'{name}' is already declared, a constant cannot be changed")
                     if kind != "int":
-                        self.error("со строками математика пока не работает")
+                        self.error("math on strings is not supported yet")
                     rhs_code, rhs_kind = self.expression(op_m[2].strip())
                     if rhs_kind != "int":
-                        self.error("здесь нужно число")
+                        self.error("a number is required here")
                     if op_m[1] in ("/", "%"):
                         return [f"v_{name} = v_{name} {op_m[1]} ers_nonzero({rhs_code}, {self.num});"]
                     return [f"v_{name} = v_{name} {op_m[1]} ({rhs_code});"]
             called = self.call(value)
             if called:
                 if word != "inf":
-                    self.error("в constant нельзя вызывать функцию")
+                    self.error("a function cannot be called in constant")
                 kind = "str" if called.endswith(").s") else "int"
                 self.declare(name, kind)
                 return [self.assign(name, called, kind)]
@@ -256,15 +256,15 @@ class Statements:
                 low, lk = self.expression(r[1])
                 high, hk = self.expression(r[2])
                 if lk != "int" or hk != "int":
-                    self.error("границы random должны быть числами")
+                    self.error("random bounds must be numbers")
                 self.declare(name, "int")
                 return [f"v_{name} = ers_random({low}, {high});"]
             code, kind = self.expression(value)
             if word == "constant":
                 if self.locals is not None or indent:
-                    self.error("constant пишется только без отступа, вне функций")
+                    self.error("constant must be unindented and outside functions")
                 if not re.fullmatch(r'"(?:\\.|[^"\\])*"|-?\s*(?:0[xX][0-9a-fA-F]+|\d+)', value):
-                    self.error("значение константы: число или строка")
+                    self.error("a constant value must be a number or a string")
                 self.declare(name, kind, const=True)
                 self.const_values[name] = code
                 return []
@@ -282,13 +282,13 @@ class Statements:
                 kinds.append(kind)
                 kind = "int"
             if kind == "str":
-                self.error("после str нужно имя параметра")
+                self.error("a parameter name is required after str")
             if indent or self.locals is not None:
-                self.error("функции объявляются без отступа")
+                self.error("functions must be declared without indentation")
             if name in self.functions:
-                self.error(f"функция '{name}' уже есть")
+                self.error(f"function '{name}' already exists")
             if len(set(params)) != len(params):
-                self.error("у параметров должны быть разные имена")
+                self.error("parameters must have different names")
             self.params[name], self.kinds[name], self.returns[name] = params, kinds, result
             self.locals = {p: (k, False) for p, k in zip(params, kinds)}
             loops, self.loops = self.loops, 0
@@ -297,7 +297,7 @@ class Statements:
             decls = [self.decl(n, k) for n, (k, _) in self.locals.items() if n not in params]
             head = []
             for p, k in zip(params, kinds):
-                if k == "str":              # своя копия, чтобы её можно было менять
+                if k == "str":              # own copy, so it can be modified
                     decls.append(f"char v_{p}[256];")
                     decls.append(f"ers_copy(v_{p}, a_{p});")
                     head.append(f"const char *a_{p}")
@@ -330,26 +330,26 @@ class Statements:
         if word == "for":
             parts, _ = split(rest)
             if len(parts) != 3 or not re.fullmatch(r"[A-Za-z_]\w*", parts[0], re.ASCII):
-                self.error("нужно: for NAME ОТ ДО  (выражения бери в скобки: (n - 1))")
+                self.error("expected: for NAME FROM TO  (put expressions in brackets: (n - 1))")
             start, sk = self.expression(parts[1])
             end, ek = self.expression(parts[2])
             if sk != "int" or ek != "int":
-                self.error("границы for должны быть числами")
+                self.error("for bounds must be numbers")
             self.declare(parts[0], "int")
             v = f"v_{parts[0]}"
             return self.loop(f"for ({v} = {start}; {v} <= {end}; {v}++) {{", indent)
 
         if text in ("break", "continue"):
             if not self.loops:
-                self.error(f"{text} можно только внутри цикла")
+                self.error(f"{text} is only allowed inside a loop")
             return [text + ";"]
 
         if word == "return":
             want = self.returns.get(self.func, "int")
             code, kind = self.value(rest or ('""' if want == "str" else "0"))
             if kind != want:
-                need = "текст" if want == "str" else "число (для текста пиши define function str ...)"
-                self.error(f"здесь return должен возвращать {need}")
+                need = "text" if want == "str" else "a number (for text use define function str ...)"
+                self.error(f"return here must return {need}")
             if want == "str":
                 return [f"{{ ers_str r; ers_copy(r.s, {code}); return r; }}"]
             return [f"return {code};"]
@@ -362,7 +362,7 @@ class Statements:
             target, _ = self.expression(m[1])
             code, kind = self.value(m[2])
             if kind != "int":
-                self.error("в массиве можно хранить только числа")
+                self.error("arrays can only store numbers")
             return [f"{target} = {code};"]
 
         if (m := re.fullmatch(r"([A-Za-z_]\w*)\s*=\s*(.+)", text)) or (
@@ -377,20 +377,20 @@ class Statements:
                 self.declare(name, new_kind)
             kind, const = self.lookup(name)
             if const:
-                self.error("нельзя менять константу")
+                self.error("a constant cannot be changed")
             if kind == "array":
-                self.error(f"пиши {name}[номер] = значение")
+                self.error(f"write {name}[index] = value")
             if new_kind != kind:
-                self.error("тип значения не совпадает с переменной")
+                self.error("the value type does not match the variable")
             return [self.assign(name, code, kind)]
 
         first = re.match(r"#?\w*", text)[0]
-        usage = {"ask": "ask (name)", "say": 'say ("текст", name)',
+        usage = {"ask": "ask (name)", "say": 'say ("text", name)',
                  "inf": "inf name 0", "for": "for i 1 10", "wait": "wait 1000",
                  "define": "define function name a b"}
         if first in usage:
-            self.error(f"неправильно написано. Надо так: {usage[first]}")
-        self.error(f"неизвестная команда: {text}{hint(first, COMMANDS)}")
+            self.error(f"wrong syntax. Use: {usage[first]}")
+        self.error(f"unknown command: {text}{hint(first, COMMANDS)}")
 
     def loop(self, head, indent):
         self.loops += 1

@@ -1,4 +1,4 @@
-"""Компилятор ERSCode (Easy Reading Syntax Code)."""
+"""ERSCode compiler (Easy Reading Syntax Code)."""
 
 
 from .compiler import Compiler

@@ -12,7 +12,7 @@ static void ers_clear(void) { fflush(stdout); system("clear"); }
 #endif
 static int ers_index(long long i, int size, int line) {
     if (i < 0 || i >= size) {
-        printf("Строка %d: номер %lld вне массива (0..%d)\n", line, i, size - 1);
+        printf("Line %d: index %lld is outside the array (0..%d)\n", line, i, size - 1);
         exit(1);
     }
     return (int) i;
@@ -29,7 +29,7 @@ static void ers_color(int color) {
 }
 static int ers_random(int low, int high) {
     if (high < low) return low;
-    /* на Windows rand() даёт только 15 бит, поэтому склеиваем три вызова */
+    /* on Windows rand() gives only 15 bits, so combine three calls */
     unsigned int n = ((unsigned) rand() << 30) ^ ((unsigned) rand() << 15) ^ (unsigned) rand();
     unsigned int span = (unsigned) high - (unsigned) low + 1u;
     if (span) n %= span;
@@ -43,7 +43,7 @@ static void ers_copy(char *to, const char *from) {
 static void ers_ask_str(char *to) {
     fflush(stdout);
     if (!fgets(to, 256, stdin)) to[0] = 0;
-    else if (!strchr(to, '\n')) {          /* остаток длинной строки выбрасываем */
+    else if (!strchr(to, '\n')) {          /* discard the rest of a long line */
         int c;
         while ((c = getchar()) != '\n' && c != EOF) {}
     }
@@ -64,7 +64,7 @@ static void ers_key(char *to) {
     to[0] = 0;
     if (!_kbhit()) return;
     c = _getch();
-    if (c == 0 || (c == 224 && _kbhit())) {   /* стрелки и F-клавиши */
+    if (c == 0 || (c == 224 && _kbhit())) {   /* arrows and F-keys */
         c = _getch();
         if (c == 72) name = "up";
         if (c == 80) name = "down";
@@ -77,11 +77,11 @@ static void ers_key(char *to) {
     if (name) strcpy(to, name);
 }
 #else
-static void ers_key(char *to) { to[0] = 0; }   /* только Windows */
+static void ers_key(char *to) { to[0] = 0; }   /* Windows only */
 #endif
 
 static int ers_nonzero(int x, int line) {
-    if (!x) { printf("Строка %d: деление на ноль\n", line); exit(1); }
+    if (!x) { printf("Line %d: division by zero\n", line); exit(1); }
     return x;
 }
 static int ers_min(int a, int b) { return a < b ? a : b; }
@@ -102,7 +102,7 @@ static void ers_join(char *to, const char *a, const char *b) {
     temp[255] = 0;
     strcpy(to, temp);
 }
-static void ers_case(char *s, int up) {   /* латиница и русские буквы cp866 */
+static void ers_case(char *s, int up) {   /* Latin and Russian cp866 letters */
     for (; *s; s++) {
         unsigned char c = (unsigned char) *s;
         if (up && c >= 'a' && c <= 'z') c -= 32;
@@ -144,7 +144,7 @@ static int ers_clock(int minute) {
 }
 static void ers_pause(void) {
     char temp[256];
-    printf("Нажми Enter...");
+    printf("Press Enter...");
     ers_ask_str(temp);
 }
 #ifdef _WIN32

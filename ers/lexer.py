@@ -1,4 +1,4 @@
-"""Разбор текста: регулярки, таблицы слов, деление на части."""
+"""Text parsing: regexes, word tables, splitting into parts."""
 import re
 
 
@@ -24,12 +24,12 @@ COLORS = {"black": 0, "blue": 9, "green": 10, "cyan": 11, "red": 12,
 
 
 def strip_comment(line):
-    """Убирает // комментарий, но не трогает // внутри кавычек."""
+    """Removes a // comment but leaves // inside quotes."""
     return re.match(r'(?:"(?:\\.|[^"\\])*"|(?!//)[^"])*(?:".*)?', line)[0]
 
 
 def split(text):
-    """Делит аргументы по запятым (или пробелам), не трогая кавычки и скобки."""
+    """Splits arguments by commas (or spaces), respecting quotes and brackets."""
     def cut(comma):
         parts, buf, depth, quote, skip = [], "", 0, False, False
         for ch in text:
