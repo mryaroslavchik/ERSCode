@@ -4,6 +4,13 @@
 
 ERSCode (Easy Reading Syntax Code) is a simple, readable programming language designed to combine Python-like syntax with the power of C. Previously called YGFCode, it focuses on simplicity, clarity, and performance.
 
+## Requirements
+
+- Windows
+- Python 3.8 or newer
+- [Tiny C Compiler (TCC)](https://bellard.org/tcc/)
+
+
 ## About
 
 ERSCode uses its own syntax and a Python-based compiler that translates ERSCode source code into C. The generated C code is then compiled using Tiny C Compiler (TCC) into a native Windows executable.
@@ -57,11 +64,6 @@ say "Hello,", name
 | Functions | `define function`, `call`, `return` |
 | Files | `include`, `save`, `append`, `load`, `delete`, `exists` |
 
-## Requirements
-
-- Windows
-- Python 3.8 or newer
-- [Tiny C Compiler (TCC)](https://bellard.org/tcc/)
 
 ## Installation
 
