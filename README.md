@@ -1,5 +1,7 @@
 # ERSCode
 
+## Kernel mode is TESTING function
+
 ERSCode (Easy Reading Syntax Code) is a simple, readable programming language designed to combine Python-like syntax with the power of C. Previously called YGFCode, it focuses on simplicity, clarity, and performance.
 
 ## About
