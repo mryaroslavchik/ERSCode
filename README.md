@@ -8,7 +8,6 @@ ERSCode (Easy Reading Syntax Code) is a simple, readable programming language de
 
 - Windows
 - Python 3.8 or newer
-- [Tiny C Compiler (TCC)](https://bellard.org/tcc/)
 
 
 ## About
